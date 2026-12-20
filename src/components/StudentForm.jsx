@@ -32,39 +32,59 @@ function ErrorMessage({ id, message }) {
   );
 }
 
-function buildInitialValues(editingStudent) {
-  if (!editingStudent) return INITIAL_FORM_VALUES;
+function buildInitialValues(initialStudent) {
+  if (!initialStudent) return INITIAL_FORM_VALUES;
   return {
-    fullName: editingStudent.fullName || '',
-    email: editingStudent.email || '',
-    phone: editingStudent.phone || '',
-    department: editingStudent.department || '',
-    year: editingStudent.year || '',
-    studentId: editingStudent.studentId || '',
-    dateOfBirth: editingStudent.dateOfBirth || '',
-    gender: editingStudent.gender || '',
-    address: editingStudent.address || '',
+    fullName: initialStudent.fullName || '',
+    email: initialStudent.email || '',
+    phone: initialStudent.phone || '',
+    department: initialStudent.department || '',
+    year: initialStudent.year || '',
+    studentId: initialStudent.studentId || '',
+    dateOfBirth: initialStudent.dateOfBirth || '',
+    gender: initialStudent.gender || '',
+    address: initialStudent.address || '',
   };
 }
 
 export default function StudentForm({
-  students,
-  editingStudent,
-  onAddStudent,
-  onUpdateStudent,
-  onCancelEdit,
+  initialStudent = null,
+  isSubmitting = false,
+  serverError = '',
+  serverFieldErrors = {},
+  onSubmit,
+  onCancel,
 }) {
   const [formValues, setFormValues] = useState(() =>
-    buildInitialValues(editingStudent)
+    buildInitialValues(initialStudent)
   );
-  const [errors, setErrors] = useState({});
+  const [clientErrors, setClientErrors] = useState({});
+  const [clearedServerFields, setClearedServerFields] = useState({});
 
-  const isEditing = Boolean(editingStudent);
+  const isEditing = Boolean(initialStudent);
+
+  const mergedErrors = {
+    ...Object.fromEntries(
+      Object.entries(serverFieldErrors).filter(
+        ([field]) => !clearedServerFields[field]
+      )
+    ),
+    ...clientErrors,
+  };
+
+  const departmentOptions =
+    formValues.department && !DEPARTMENTS.includes(formValues.department)
+      ? [formValues.department, ...DEPARTMENTS]
+      : DEPARTMENTS;
+
+  const yearOptions =
+    formValues.year && !YEARS.includes(formValues.year)
+      ? [formValues.year, ...YEARS]
+      : YEARS;
 
   const handleChange = (event) => {
     const { name, value } = event.target;
 
-    // Prevent non-numeric characters in phone number input
     const nextValue =
       name === 'phone' ? value.replace(/\D/g, '').slice(0, 10) : value;
 
@@ -73,73 +93,68 @@ export default function StudentForm({
       [name]: nextValue,
     }));
 
-    if (errors[name]) {
-      setErrors((prev) => {
+    if (clientErrors[name]) {
+      setClientErrors((prev) => {
         const updated = { ...prev };
         delete updated[name];
         return updated;
       });
     }
+
+    if (serverFieldErrors[name] && !clearedServerFields[name]) {
+      setClearedServerFields((prev) => ({ ...prev, [name]: true }));
+    }
   };
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault();
+    if (isSubmitting) return;
 
-    const validationErrors = validateStudentForm(
-      formValues,
-      students,
-      editingStudent?.id ?? null
-    );
-
+    const validationErrors = validateStudentForm(formValues);
     if (Object.keys(validationErrors).length > 0) {
-      setErrors(validationErrors);
+      setClientErrors(validationErrors);
       return;
     }
 
-    const cleanedPayload = {
+    setClientErrors({});
+    setClearedServerFields({});
+
+    await onSubmit({
       fullName: formValues.fullName.trim(),
       email: formValues.email.trim(),
       phone: formValues.phone.trim(),
-      department: formValues.department,
-      year: formValues.year,
+      department: formValues.department.trim(),
+      year: formValues.year.trim(),
       studentId: formValues.studentId.trim(),
       dateOfBirth: formValues.dateOfBirth,
       gender: formValues.gender,
       address: formValues.address.trim(),
-    };
-
-    if (isEditing) {
-      onUpdateStudent(editingStudent.id, cleanedPayload);
-    } else {
-      onAddStudent(cleanedPayload);
-      setFormValues(INITIAL_FORM_VALUES);
-      setErrors({});
-    }
-  };
-
-  const handleCancel = () => {
-    setFormValues(INITIAL_FORM_VALUES);
-    setErrors({});
-    onCancelEdit();
+    });
   };
 
   const maxDob = getTodayInputDate();
 
   return (
-    <section className="card form-card" aria-labelledby="student-form-heading">
+    <section className="card form-card form-card--page" aria-labelledby="student-form-heading">
       <div className="card-header">
         <div>
           <h2 id="student-form-heading" className="card-title">
-            {isEditing ? 'Edit Student' : 'Register Student'}
+            {isEditing ? 'Edit Student Record' : 'Student Registration'}
           </h2>
           <p className="card-subtitle">
             {isEditing
-              ? `Updating details for ${editingStudent.fullName}`
-              : 'Fill in the student details below to add a record'}
+              ? `Updating PostgreSQL record #${initialStudent.id} (${initialStudent.studentId})`
+              : 'Enter the student information below to save a new record in PostgreSQL'}
           </p>
         </div>
-        {isEditing && <span className="mode-badge">Edit Mode</span>}
+        {isEditing && <span className="mode-badge">Editing #{initialStudent.id}</span>}
       </div>
+
+      {serverError && (
+        <div className="alert-banner alert-banner--error" role="alert">
+          <strong>Submission Error:</strong> {serverError}
+        </div>
+      )}
 
       <form className="student-form" onSubmit={handleSubmit} noValidate>
         <div className="form-grid">
@@ -154,12 +169,13 @@ export default function StudentForm({
               placeholder="e.g. Arathana RK"
               value={formValues.fullName}
               onChange={handleChange}
-              className={errors.fullName ? 'input-control input-error' : 'input-control'}
+              disabled={isSubmitting}
+              className={mergedErrors.fullName ? 'input-control input-error' : 'input-control'}
               aria-required="true"
-              aria-invalid={Boolean(errors.fullName)}
-              aria-describedby={errors.fullName ? 'fullName-error' : undefined}
+              aria-invalid={Boolean(mergedErrors.fullName)}
+              aria-describedby={mergedErrors.fullName ? 'fullName-error' : undefined}
             />
-            <ErrorMessage id="fullName-error" message={errors.fullName} />
+            <ErrorMessage id="fullName-error" message={mergedErrors.fullName} />
           </div>
 
           <div className="form-field">
@@ -174,12 +190,13 @@ export default function StudentForm({
               placeholder="e.g. 2026CSE014"
               value={formValues.studentId}
               onChange={handleChange}
-              className={errors.studentId ? 'input-control input-error' : 'input-control'}
+              disabled={isSubmitting}
+              className={mergedErrors.studentId ? 'input-control input-error' : 'input-control'}
               aria-required="true"
-              aria-invalid={Boolean(errors.studentId)}
-              aria-describedby={errors.studentId ? 'studentId-error' : undefined}
+              aria-invalid={Boolean(mergedErrors.studentId)}
+              aria-describedby={mergedErrors.studentId ? 'studentId-error' : undefined}
             />
-            <ErrorMessage id="studentId-error" message={errors.studentId} />
+            <ErrorMessage id="studentId-error" message={mergedErrors.studentId} />
           </div>
 
           <div className="form-field">
@@ -195,17 +212,18 @@ export default function StudentForm({
               placeholder="10-digit mobile number"
               value={formValues.phone}
               onChange={handleChange}
-              className={errors.phone ? 'input-control input-error' : 'input-control'}
+              disabled={isSubmitting}
+              className={mergedErrors.phone ? 'input-control input-error' : 'input-control'}
               aria-required="true"
-              aria-invalid={Boolean(errors.phone)}
-              aria-describedby={errors.phone ? 'phone-error' : undefined}
+              aria-invalid={Boolean(mergedErrors.phone)}
+              aria-describedby={mergedErrors.phone ? 'phone-error' : undefined}
             />
-            <ErrorMessage id="phone-error" message={errors.phone} />
+            <ErrorMessage id="phone-error" message={mergedErrors.phone} />
           </div>
 
           <div className="form-field form-field--full">
             <label htmlFor="email" className="field-label">
-              Email <span className="required-mark" aria-hidden="true">*</span>
+              Email Address <span className="required-mark" aria-hidden="true">*</span>
             </label>
             <input
               id="email"
@@ -214,12 +232,13 @@ export default function StudentForm({
               placeholder="student@example.com"
               value={formValues.email}
               onChange={handleChange}
-              className={errors.email ? 'input-control input-error' : 'input-control'}
+              disabled={isSubmitting}
+              className={mergedErrors.email ? 'input-control input-error' : 'input-control'}
               aria-required="true"
-              aria-invalid={Boolean(errors.email)}
-              aria-describedby={errors.email ? 'email-error' : undefined}
+              aria-invalid={Boolean(mergedErrors.email)}
+              aria-describedby={mergedErrors.email ? 'email-error' : undefined}
             />
-            <ErrorMessage id="email-error" message={errors.email} />
+            <ErrorMessage id="email-error" message={mergedErrors.email} />
           </div>
 
           <div className="form-field">
@@ -231,43 +250,45 @@ export default function StudentForm({
               name="department"
               value={formValues.department}
               onChange={handleChange}
-              className={errors.department ? 'input-control input-error' : 'input-control'}
+              disabled={isSubmitting}
+              className={mergedErrors.department ? 'input-control input-error' : 'input-control'}
               aria-required="true"
-              aria-invalid={Boolean(errors.department)}
-              aria-describedby={errors.department ? 'department-error' : undefined}
+              aria-invalid={Boolean(mergedErrors.department)}
+              aria-describedby={mergedErrors.department ? 'department-error' : undefined}
             >
               <option value="">Select department</option>
-              {DEPARTMENTS.map((dept) => (
+              {departmentOptions.map((dept) => (
                 <option key={dept} value={dept}>
                   {dept}
                 </option>
               ))}
             </select>
-            <ErrorMessage id="department-error" message={errors.department} />
+            <ErrorMessage id="department-error" message={mergedErrors.department} />
           </div>
 
           <div className="form-field">
             <label htmlFor="year" className="field-label">
-              Year <span className="required-mark" aria-hidden="true">*</span>
+              Academic Year <span className="required-mark" aria-hidden="true">*</span>
             </label>
             <select
               id="year"
               name="year"
               value={formValues.year}
               onChange={handleChange}
-              className={errors.year ? 'input-control input-error' : 'input-control'}
+              disabled={isSubmitting}
+              className={mergedErrors.year ? 'input-control input-error' : 'input-control'}
               aria-required="true"
-              aria-invalid={Boolean(errors.year)}
-              aria-describedby={errors.year ? 'year-error' : undefined}
+              aria-invalid={Boolean(mergedErrors.year)}
+              aria-describedby={mergedErrors.year ? 'year-error' : undefined}
             >
               <option value="">Select year</option>
-              {YEARS.map((yr) => (
+              {yearOptions.map((yr) => (
                 <option key={yr} value={yr}>
                   {yr}
                 </option>
               ))}
             </select>
-            <ErrorMessage id="year-error" message={errors.year} />
+            <ErrorMessage id="year-error" message={mergedErrors.year} />
           </div>
 
           <div className="form-field form-field--full">
@@ -281,24 +302,25 @@ export default function StudentForm({
               max={maxDob}
               value={formValues.dateOfBirth}
               onChange={handleChange}
-              className={errors.dateOfBirth ? 'input-control input-error' : 'input-control'}
+              disabled={isSubmitting}
+              className={mergedErrors.dateOfBirth ? 'input-control input-error' : 'input-control'}
               aria-required="true"
-              aria-invalid={Boolean(errors.dateOfBirth)}
-              aria-describedby={errors.dateOfBirth ? 'dateOfBirth-error' : undefined}
+              aria-invalid={Boolean(mergedErrors.dateOfBirth)}
+              aria-describedby={mergedErrors.dateOfBirth ? 'dateOfBirth-error' : undefined}
             />
-            <ErrorMessage id="dateOfBirth-error" message={errors.dateOfBirth} />
+            <ErrorMessage id="dateOfBirth-error" message={mergedErrors.dateOfBirth} />
           </div>
 
           <div className="form-field form-field--full">
-            <fieldset className="gender-fieldset">
+            <fieldset className="gender-fieldset" disabled={isSubmitting}>
               <legend className="field-label">
                 Gender <span className="required-mark" aria-hidden="true">*</span>
               </legend>
               <div
                 className="radio-group"
                 role="radiogroup"
-                aria-invalid={Boolean(errors.gender)}
-                aria-describedby={errors.gender ? 'gender-error' : undefined}
+                aria-invalid={Boolean(mergedErrors.gender)}
+                aria-describedby={mergedErrors.gender ? 'gender-error' : undefined}
               >
                 {GENDERS.map((genderOption) => (
                   <label key={genderOption} className="radio-option">
@@ -308,12 +330,13 @@ export default function StudentForm({
                       value={genderOption}
                       checked={formValues.gender === genderOption}
                       onChange={handleChange}
+                      disabled={isSubmitting}
                     />
                     <span>{genderOption}</span>
                   </label>
                 ))}
               </div>
-              <ErrorMessage id="gender-error" message={errors.gender} />
+              <ErrorMessage id="gender-error" message={mergedErrors.gender} />
             </fieldset>
           </div>
 
@@ -328,24 +351,34 @@ export default function StudentForm({
               placeholder="Enter residential address"
               value={formValues.address}
               onChange={handleChange}
+              disabled={isSubmitting}
               className="input-control textarea-control"
             />
           </div>
         </div>
 
         <div className="form-actions">
-          <button type="submit" className="btn btn-primary">
-            {isEditing ? 'Update Student' : 'Register Student'}
+          <button
+            type="submit"
+            className="btn btn-primary"
+            disabled={isSubmitting}
+          >
+            {isSubmitting
+              ? isEditing
+                ? 'Saving Changes...'
+                : 'Registering Student...'
+              : isEditing
+                ? 'Save Changes'
+                : 'Register Student'}
           </button>
-          {isEditing && (
-            <button
-              type="button"
-              className="btn btn-secondary"
-              onClick={handleCancel}
-            >
-              Cancel Edit
-            </button>
-          )}
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={onCancel}
+            disabled={isSubmitting}
+          >
+            Cancel
+          </button>
         </div>
       </form>
     </section>

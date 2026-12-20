@@ -2,12 +2,16 @@ export default function DashboardStats({
   totalStudents,
   departmentCount,
   recentlyAddedCount,
+  isLoading = false,
 }) {
   const stats = [
     {
       label: 'Total Students',
-      value: totalStudents,
-      hint: totalStudents === 1 ? '1 registered record' : `${totalStudents} registered records`,
+      value: isLoading ? '—' : totalStudents,
+      hint:
+        totalStudents === 1
+          ? '1 active record in PostgreSQL'
+          : `${totalStudents} active records in PostgreSQL`,
       tone: 'primary',
       icon: (
         <svg
@@ -30,8 +34,11 @@ export default function DashboardStats({
     },
     {
       label: 'Departments',
-      value: departmentCount,
-      hint: departmentCount === 1 ? 'Active department' : 'Active departments',
+      value: isLoading ? '—' : departmentCount,
+      hint:
+        departmentCount === 1
+          ? 'Active academic department'
+          : 'Active academic departments',
       tone: 'info',
       icon: (
         <svg
@@ -53,9 +60,9 @@ export default function DashboardStats({
       ),
     },
     {
-      label: 'Recently Added',
-      value: recentlyAddedCount,
-      hint: 'Added in the last 7 days',
+      label: 'Recently Registered',
+      value: isLoading ? '—' : recentlyAddedCount,
+      hint: 'Registered in the last 7 days',
       tone: 'success',
       icon: (
         <svg

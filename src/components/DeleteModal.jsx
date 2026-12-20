@@ -1,6 +1,12 @@
 import { useEffect, useRef } from 'react';
 
-export default function DeleteModal({ student, onCancel, onConfirm }) {
+export default function DeleteModal({
+  student,
+  isDeleting = false,
+  errorMessage = '',
+  onCancel,
+  onConfirm,
+}) {
   const cancelButtonRef = useRef(null);
 
   useEffect(() => {
@@ -9,14 +15,14 @@ export default function DeleteModal({ student, onCancel, onConfirm }) {
     cancelButtonRef.current?.focus();
 
     const handleKeyDown = (event) => {
-      if (event.key === 'Escape') {
+      if (event.key === 'Escape' && !isDeleting) {
         onCancel();
       }
     };
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [student, onCancel]);
+  }, [student, isDeleting, onCancel]);
 
   if (!student) return null;
 
@@ -25,7 +31,7 @@ export default function DeleteModal({ student, onCancel, onConfirm }) {
       className="modal-backdrop"
       role="presentation"
       onClick={(e) => {
-        if (e.target === e.currentTarget) onCancel();
+        if (e.target === e.currentTarget && !isDeleting) onCancel();
       }}
     >
       <div
@@ -55,19 +61,28 @@ export default function DeleteModal({ student, onCancel, onConfirm }) {
         </div>
 
         <h3 id="delete-modal-title" className="modal-title">
-          Delete Student?
+          Delete Student Record?
         </h3>
 
         <p id="delete-modal-desc" className="modal-body">
-          Are you sure you want to delete this student?
+          This will permanently remove the student record from PostgreSQL.
           <br />
           This action cannot be undone.
         </p>
 
         <div className="modal-student-preview">
           <strong>{student.fullName}</strong>
-          <span>ID: {student.studentId}</span>
+          <span>
+            DB ID: #{student.id} • Student ID: {student.studentId}
+          </span>
+          {student.department && <span>{student.department}</span>}
         </div>
+
+        {errorMessage && (
+          <div className="alert-banner alert-banner--error modal-error" role="alert">
+            {errorMessage}
+          </div>
+        )}
 
         <div className="modal-actions">
           <button
@@ -75,15 +90,17 @@ export default function DeleteModal({ student, onCancel, onConfirm }) {
             type="button"
             className="btn btn-secondary"
             onClick={onCancel}
+            disabled={isDeleting}
           >
             Cancel
           </button>
           <button
             type="button"
             className="btn btn-danger"
-            onClick={() => onConfirm(student.id)}
+            onClick={() => onConfirm(student)}
+            disabled={isDeleting}
           >
-            Delete
+            {isDeleting ? 'Deleting...' : 'Delete Student'}
           </button>
         </div>
       </div>

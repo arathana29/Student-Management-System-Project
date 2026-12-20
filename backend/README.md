@@ -15,14 +15,16 @@ A RESTful backend API built with **Node.js**, **Express.js**, and **PostgreSQL**
 ### Features
 
 - Student registration (`POST /api/students`)
-- Retrieve all students (`GET /api/students`)
+- Retrieve students with optional search, filtering, sorting, and pagination (`GET /api/students`)
+- Student statistics and recent registrations (`GET /api/students/stats`)
+- Database health check (`GET /api/health`)
 - Retrieve student by ID (`GET /api/students/:id`)
 - Update student details (`PUT /api/students/:id`)
 - Delete student (`DELETE /api/students/:id`)
 - PostgreSQL database integration using `pg` connection pooling (`Pool`)
 - Automatic `updated_at` timestamp updates via PostgreSQL trigger
 - Input validation (required fields, email format, 10-digit Indian mobile numbers, date validation, unique student IDs and emails)
-- Centralized error handling with HTTP status codes (`200`, `201`, `400`, `404`, `409`, `500`)
+- Configurable CORS origins (`CORS_ORIGIN`) and centralized error handling (`200`, `201`, `400`, `403`, `404`, `409`, `500`)
 - Postman API testing collection
 
 ### Technology Stack
@@ -71,6 +73,7 @@ psql -U postgres -d student_management -f database/schema.sql
 
 ```env
 PORT=5000
+CORS_ORIGIN=http://localhost:5173
 DB_HOST=localhost
 DB_PORT=5432
 DB_USER=postgres

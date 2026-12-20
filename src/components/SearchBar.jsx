@@ -1,4 +1,8 @@
-export default function SearchBar({ searchQuery, onSearchChange }) {
+export default function SearchBar({
+  searchQuery,
+  onSearchChange,
+  placeholder = 'Search by name, student ID, email, phone or department...',
+}) {
   return (
     <div className="search-bar">
       <label htmlFor="student-search" className="sr-only">
@@ -23,10 +27,10 @@ export default function SearchBar({ searchQuery, onSearchChange }) {
         id="student-search"
         type="search"
         className="search-input"
-        placeholder="Search students by name, ID, email or department..."
+        placeholder={placeholder}
         value={searchQuery}
         onChange={(e) => onSearchChange(e.target.value)}
-        aria-label="Search students by name, ID, email or department"
+        aria-label={placeholder}
       />
       {searchQuery && (
         <button

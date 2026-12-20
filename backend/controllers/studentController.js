@@ -1,4 +1,5 @@
 const { pool } = require('../config/db');
+const { buildStudentListQuery } = require('../utils/queryBuilder');
 const {
   parsePositiveId,
   validateStudentPayload,
@@ -23,9 +24,9 @@ async function findDuplicateStudent(studentId, email, excludeId = null) {
 
   const conflict = rows[0];
   if (conflict.student_id.toLowerCase() === studentId.toLowerCase()) {
-    return 'Student ID already exists';
+    return { field: 'student_id', message: 'Student ID already exists' };
   }
-  return 'Email address already exists';
+  return { field: 'email', message: 'Email address already exists' };
 }
 
 /**
@@ -40,6 +41,7 @@ async function registerStudent(req, res, next) {
         success: false,
         message: 'Validation failed',
         errors: validation.errors,
+        fieldErrors: validation.fieldErrors,
       });
     }
 
@@ -55,11 +57,12 @@ async function registerStudent(req, res, next) {
       address,
     } = validation.data;
 
-    const duplicateMessage = await findDuplicateStudent(student_id, email);
-    if (duplicateMessage) {
+    const duplicateConflict = await findDuplicateStudent(student_id, email);
+    if (duplicateConflict) {
       return res.status(409).json({
         success: false,
-        message: duplicateMessage,
+        message: duplicateConflict.message,
+        field: duplicateConflict.field,
       });
     }
 
@@ -102,28 +105,117 @@ async function registerStudent(req, res, next) {
 
 /**
  * GET /api/students
- * Retrieve all registered students from PostgreSQL.
+ * Retrieve registered students from PostgreSQL with optional search, filters, sorting, and pagination.
  */
 async function getAllStudents(req, res, next) {
   try {
-    const { rows } = await pool.query(
-      'SELECT * FROM students ORDER BY id DESC'
-    );
+    const {
+      countSql,
+      countParams,
+      listSql,
+      listParams,
+      pagination,
+    } = buildStudentListQuery(req.query);
 
-    if (rows.length === 0) {
+    const { rows } = await pool.query(listSql, listParams);
+
+    if (!pagination) {
       return res.status(200).json({
         success: true,
-        message: 'No students found',
-        count: 0,
-        data: [],
+        message:
+          rows.length === 0
+            ? 'No students found'
+            : 'Students retrieved successfully',
+        count: rows.length,
+        total: rows.length,
+        data: rows,
       });
     }
 
+    const countResult = await pool.query(countSql, countParams);
+    const total = countResult.rows[0]?.total ?? rows.length;
+    const totalPages = Math.max(1, Math.ceil(total / pagination.limit));
+
     return res.status(200).json({
       success: true,
-      message: 'Students retrieved successfully',
+      message:
+        rows.length === 0
+          ? 'No students found'
+          : 'Students retrieved successfully',
       count: rows.length,
+      total,
+      pagination: {
+        page: pagination.page,
+        limit: pagination.limit,
+        total,
+        totalPages,
+      },
       data: rows,
+    });
+  } catch (error) {
+    return next(error);
+  }
+}
+
+/**
+ * GET /api/students/stats
+ * Retrieve aggregate student statistics and recent registrations from PostgreSQL.
+ */
+async function getStudentStats(req, res, next) {
+  try {
+    const [summaryRes, deptRes, yearRes, genderRes, recentRes] =
+      await Promise.all([
+        pool.query(`
+          SELECT
+            COUNT(*)::int AS total_students,
+            COUNT(DISTINCT department)::int AS department_count,
+            COUNT(*) FILTER (WHERE created_at >= NOW() - INTERVAL '7 days')::int AS recently_added_count
+          FROM students
+        `),
+        pool.query(`
+          SELECT department, COUNT(*)::int AS count
+          FROM students
+          GROUP BY department
+          ORDER BY count DESC, department ASC
+        `),
+        pool.query(`
+          SELECT year, COUNT(*)::int AS count
+          FROM students
+          GROUP BY year
+          ORDER BY year ASC
+        `),
+        pool.query(`
+          SELECT COALESCE(gender, 'Not specified') AS gender, COUNT(*)::int AS count
+          FROM students
+          GROUP BY COALESCE(gender, 'Not specified')
+          ORDER BY count DESC, gender ASC
+        `),
+        pool.query(`
+          SELECT *
+          FROM students
+          ORDER BY created_at DESC, id DESC
+          LIMIT 5
+        `),
+      ]);
+
+    const summary = summaryRes.rows[0] || {
+      total_students: 0,
+      department_count: 0,
+      recently_added_count: 0,
+    };
+
+    return res.status(200).json({
+      success: true,
+      message: 'Student statistics retrieved successfully',
+      data: {
+        totalStudents: summary.total_students,
+        departmentCount: summary.department_count,
+        recentlyAddedCount: summary.recently_added_count,
+        departmentBreakdown: deptRes.rows,
+        yearBreakdown: yearRes.rows,
+        genderBreakdown: genderRes.rows,
+        recentStudents: recentRes.rows,
+      },
     });
   } catch (error) {
     return next(error);
@@ -197,6 +289,7 @@ async function updateStudent(req, res, next) {
         success: false,
         message: 'Validation failed',
         errors: validation.errors,
+        fieldErrors: validation.fieldErrors,
       });
     }
 
@@ -212,11 +305,12 @@ async function updateStudent(req, res, next) {
       address,
     } = validation.data;
 
-    const duplicateMessage = await findDuplicateStudent(student_id, email, id);
-    if (duplicateMessage) {
+    const duplicateConflict = await findDuplicateStudent(student_id, email, id);
+    if (duplicateConflict) {
       return res.status(409).json({
         success: false,
-        message: duplicateMessage,
+        message: duplicateConflict.message,
+        field: duplicateConflict.field,
       });
     }
 
@@ -297,6 +391,7 @@ async function deleteStudent(req, res, next) {
 module.exports = {
   registerStudent,
   getAllStudents,
+  getStudentStats,
   getStudentById,
   updateStudent,
   deleteStudent,

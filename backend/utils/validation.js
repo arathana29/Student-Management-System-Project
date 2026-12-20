@@ -55,6 +55,14 @@ function validateStudentPayload(body) {
   }
 
   const errors = [];
+  const fieldErrors = {};
+
+  function addError(field, message) {
+    errors.push(message);
+    if (!fieldErrors[field]) {
+      fieldErrors[field] = message;
+    }
+  }
 
   const student_id =
     typeof body.student_id === 'string' ? body.student_id.trim() : '';
@@ -75,61 +83,64 @@ function validateStudentPayload(body) {
       : null;
 
   if (!student_id) {
-    errors.push('student_id is required');
+    addError('student_id', 'student_id is required');
   } else if (!STUDENT_ID_REGEX.test(student_id)) {
-    errors.push(
+    addError(
+      'student_id',
       'student_id must be 2-30 characters and contain only letters, numbers, hyphens, or underscores'
     );
   }
 
   if (!full_name) {
-    errors.push('full_name is required');
+    addError('full_name', 'full_name is required');
   } else if (full_name.length < 3 || full_name.length > 100) {
-    errors.push('full_name must be between 3 and 100 characters');
+    addError('full_name', 'full_name must be between 3 and 100 characters');
   }
 
   if (!email) {
-    errors.push('email is required');
+    addError('email', 'email is required');
   } else if (email.length > 150 || !EMAIL_REGEX.test(email)) {
-    errors.push('Please provide a valid email address');
+    addError('email', 'Please provide a valid email address');
   }
 
   if (!phone) {
-    errors.push('phone is required');
+    addError('phone', 'phone is required');
   } else if (!INDIAN_PHONE_REGEX.test(phone)) {
-    errors.push(
+    addError(
+      'phone',
       'phone must be a valid 10-digit Indian mobile number starting with 6, 7, 8, or 9'
     );
   }
 
   if (!department) {
-    errors.push('department is required');
+    addError('department', 'department is required');
   } else if (department.length > 100) {
-    errors.push('department must not exceed 100 characters');
+    addError('department', 'department must not exceed 100 characters');
   }
 
   if (!year) {
-    errors.push('year is required');
+    addError('year', 'year is required');
   } else if (year.length > 20) {
-    errors.push('year must not exceed 20 characters');
+    addError('year', 'year must not exceed 20 characters');
   }
 
   if (!date_of_birth) {
-    errors.push('date_of_birth is required');
+    addError('date_of_birth', 'date_of_birth is required');
   } else if (!isValidPastOrTodayDate(date_of_birth)) {
-    errors.push('date_of_birth must be a valid date in YYYY-MM-DD format and not in the future');
-  }
-
-  if (!gender) {
-    errors.push('gender is required');
-  } else if (!ALLOWED_GENDERS.includes(gender)) {
-    errors.push(
-      `gender must be one of: ${ALLOWED_GENDERS.join(', ')}`
+    addError(
+      'date_of_birth',
+      'date_of_birth must be a valid date in YYYY-MM-DD format and not in the future'
     );
   }
 
+  if (!gender) {
+    addError('gender', 'gender is required');
+  } else if (!ALLOWED_GENDERS.includes(gender)) {
+    addError('gender', `gender must be one of: ${ALLOWED_GENDERS.join(', ')}`);
+  }
+
   if (errors.length > 0) {
-    return { isValid: false, errors };
+    return { isValid: false, errors, fieldErrors };
   }
 
   return {

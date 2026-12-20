@@ -1,154 +1,222 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import DashboardStats from './components/DashboardStats';
+import { useCallback, useEffect, useState } from 'react';
 import DeleteModal from './components/DeleteModal';
 import Header from './components/Header';
-import StudentForm from './components/StudentForm';
-import StudentList from './components/StudentList';
+import Sidebar from './components/Sidebar';
 import Toast from './components/Toast';
-import { isRecentlyAdded } from './utils/dateUtils';
-import { loadStudents, saveStudents } from './utils/storage';
+import DashboardPage from './pages/DashboardPage';
+import StudentDetailsPage from './pages/StudentDetailsPage';
+import StudentDirectoryPage from './pages/StudentDirectoryPage';
+import StudentFormPage from './pages/StudentFormPage';
+import { checkApiHealth, deleteStudent } from './services/studentApi';
+import { navigateTo, parseRoute } from './utils/router';
 import './App.css';
 
-function generateInternalId() {
-  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
-    return crypto.randomUUID();
+function getPageHeaderMeta(route) {
+  switch (route.page) {
+    case 'dashboard':
+      return {
+        title: 'Dashboard',
+        subtitle: 'Live overview of student records stored in PostgreSQL',
+        showAddAction: true,
+      };
+    case 'directory':
+      return {
+        title: 'Student Directory',
+        subtitle: 'Search, filter, sort, and manage registered students',
+        showAddAction: true,
+      };
+    case 'create':
+      return {
+        title: 'Add Student',
+        subtitle: 'Register a new student record in PostgreSQL',
+        showAddAction: false,
+      };
+    case 'details':
+      return {
+        title: 'Student Details',
+        subtitle: `Viewing student record #${route.studentId}`,
+        showAddAction: false,
+      };
+    case 'edit':
+      return {
+        title: 'Edit Student',
+        subtitle: `Updating student record #${route.studentId}`,
+        showAddAction: false,
+      };
+    default:
+      return {
+        title: 'Page Not Found',
+        subtitle: 'The requested page does not exist',
+        showAddAction: false,
+      };
   }
-  return `stu_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
 }
 
 export default function App() {
-  const [students, setStudents] = useState(() => loadStudents());
-  const [searchQuery, setSearchQuery] = useState('');
-  const [editingStudent, setEditingStudent] = useState(null);
+  const [route, setRoute] = useState(() => parseRoute(window.location.pathname));
+  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+  const [apiStatus, setApiStatus] = useState('checking');
+  const [refreshKey, setRefreshKey] = useState(0);
+
   const [studentToDelete, setStudentToDelete] = useState(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
   const [toast, setToast] = useState(null);
 
-  const formColumnRef = useRef(null);
-
-  // Persist changes to localStorage whenever the students list changes
   useEffect(() => {
-    saveStudents(students);
-  }, [students]);
+    const handlePopState = () => {
+      setRoute(parseRoute(window.location.pathname));
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
 
-  // Auto-dismiss toast notifications after 3.5 seconds
+  useEffect(() => {
+    const controller = new AbortController();
+    checkApiHealth(controller.signal)
+      .then(() => setApiStatus('connected'))
+      .catch((err) => {
+        if (err?.name !== 'AbortError') {
+          setApiStatus('disconnected');
+        }
+      });
+    return () => controller.abort();
+  }, [refreshKey]);
+
   useEffect(() => {
     if (!toast) return undefined;
     const timer = window.setTimeout(() => {
       setToast(null);
-    }, 3500);
+    }, 4000);
     return () => window.clearTimeout(timer);
   }, [toast]);
 
-  const showToast = (message, type = 'success') => {
+  const showToast = useCallback((message, type = 'success') => {
     setToast({ id: Date.now(), message, type });
+  }, []);
+
+  const triggerRefresh = useCallback(() => {
+    setRefreshKey((prev) => prev + 1);
+  }, []);
+
+  const handleFormSuccess = (message, nextPath) => {
+    triggerRefresh();
+    showToast(message, 'success');
+    navigateTo(nextPath);
   };
 
-  const handleAddStudent = (studentData) => {
-    const newStudent = {
-      id: generateInternalId(),
-      ...studentData,
-      createdAt: new Date().toISOString(),
-    };
-
-    setStudents((prev) => [newStudent, ...prev]);
-    showToast('Student registered successfully!');
+  const handleOpenDelete = (student) => {
+    setDeleteError('');
+    setStudentToDelete(student);
   };
 
-  const handleStartEdit = (student) => {
-    setEditingStudent(student);
-    formColumnRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  };
-
-  const handleUpdateStudent = (id, updatedData) => {
-    setStudents((prev) =>
-      prev.map((student) =>
-        student.id === id
-          ? { ...student, ...updatedData, updatedAt: new Date().toISOString() }
-          : student
-      )
-    );
-    setEditingStudent(null);
-    showToast('Student updated successfully!');
-  };
-
-  const handleCancelEdit = () => {
-    setEditingStudent(null);
-  };
-
-  const handleConfirmDelete = (id) => {
-    setStudents((prev) => prev.filter((student) => student.id !== id));
-    if (editingStudent?.id === id) {
-      setEditingStudent(null);
-    }
+  const handleCancelDelete = () => {
+    if (isDeleting) return;
+    setDeleteError('');
     setStudentToDelete(null);
-    showToast('Student deleted successfully!');
   };
 
-  const departmentCount = useMemo(() => {
-    return new Set(
-      students.map((student) => student.department).filter(Boolean)
-    ).size;
-  }, [students]);
-
-  const recentlyAddedCount = useMemo(() => {
-    return students.filter((student) => isRecentlyAdded(student.createdAt)).length;
-  }, [students]);
-
-  const filteredStudents = useMemo(() => {
-    const query = searchQuery.trim().toLowerCase();
-    if (!query) return students;
-
-    return students.filter((student) => {
-      return (
-        student.fullName.toLowerCase().includes(query) ||
-        student.studentId.toLowerCase().includes(query) ||
-        student.email.toLowerCase().includes(query) ||
-        student.department.toLowerCase().includes(query) ||
-        student.phone.toLowerCase().includes(query)
+  const handleConfirmDelete = async (student) => {
+    setIsDeleting(true);
+    setDeleteError('');
+    try {
+      await deleteStudent(student.id);
+      setStudentToDelete(null);
+      triggerRefresh();
+      showToast(`Deleted ${student.fullName} (${student.studentId})`, 'success');
+      if (route.page === 'details' || route.page === 'edit') {
+        navigateTo('/students');
+      }
+    } catch (err) {
+      setDeleteError(
+        err?.message || 'Unable to delete student. Please try again.'
       );
-    });
-  }, [students, searchQuery]);
+      showToast(err?.message || 'Delete failed.', 'error');
+    } finally {
+      setIsDeleting(false);
+    }
+  };
+
+  const headerMeta = getPageHeaderMeta(route);
 
   return (
-    <div className="app-shell">
-      <Header />
+    <div className="admin-shell">
+      <Sidebar
+        currentPage={route.page}
+        isOpen={isSidebarOpen}
+        onClose={() => setIsSidebarOpen(false)}
+        apiStatus={apiStatus}
+      />
 
-      <main className="main-container">
-        <DashboardStats
-          totalStudents={students.length}
-          departmentCount={departmentCount}
-          recentlyAddedCount={recentlyAddedCount}
+      <div className="admin-content-shell">
+        <Header
+          title={headerMeta.title}
+          subtitle={headerMeta.subtitle}
+          showAddAction={headerMeta.showAddAction}
+          onMenuOpen={() => setIsSidebarOpen(true)}
         />
 
-        <div className="dashboard-workspace">
-          <div className="workspace-form" ref={formColumnRef}>
-            <StudentForm
-              key={editingStudent?.id ?? 'new'}
-              students={students}
-              editingStudent={editingStudent}
-              onAddStudent={handleAddStudent}
-              onUpdateStudent={handleUpdateStudent}
-              onCancelEdit={handleCancelEdit}
-            />
-          </div>
+        <main className="main-container">
+          {route.page === 'dashboard' && (
+            <DashboardPage refreshKey={refreshKey} />
+          )}
 
-          <div className="workspace-list">
-            <StudentList
-              students={filteredStudents}
-              totalCount={students.length}
-              searchQuery={searchQuery}
-              onSearchChange={setSearchQuery}
-              editingStudentId={editingStudent?.id ?? null}
-              onEdit={handleStartEdit}
-              onDeleteRequest={setStudentToDelete}
+          {route.page === 'directory' && (
+            <StudentDirectoryPage
+              refreshKey={refreshKey}
+              onDeleteRequest={handleOpenDelete}
             />
-          </div>
-        </div>
-      </main>
+          )}
+
+          {route.page === 'create' && (
+            <StudentFormPage
+              key="create"
+              mode="create"
+              onSuccess={handleFormSuccess}
+            />
+          )}
+
+          {route.page === 'details' && (
+            <StudentDetailsPage
+              key={`details-${route.studentId}`}
+              studentId={route.studentId}
+              refreshKey={refreshKey}
+              onDeleteRequest={handleOpenDelete}
+            />
+          )}
+
+          {route.page === 'edit' && (
+            <StudentFormPage
+              key={`edit-${route.studentId}`}
+              mode="edit"
+              studentId={route.studentId}
+              onSuccess={handleFormSuccess}
+            />
+          )}
+
+          {route.page === 'notFound' && (
+            <section className="card empty-state" role="status">
+              <h2 className="empty-title">404 — Page Not Found</h2>
+              <p className="empty-description">
+                No page matches <code>{route.path}</code>.
+              </p>
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={() => navigateTo('/')}
+              >
+                Go to Dashboard
+              </button>
+            </section>
+          )}
+        </main>
+      </div>
 
       <DeleteModal
         student={studentToDelete}
-        onCancel={() => setStudentToDelete(null)}
+        isDeleting={isDeleting}
+        errorMessage={deleteError}
+        onCancel={handleCancelDelete}
         onConfirm={handleConfirmDelete}
       />
 

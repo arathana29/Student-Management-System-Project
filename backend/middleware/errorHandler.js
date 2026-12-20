@@ -60,6 +60,13 @@ function errorHandler(err, req, res, next) {
     });
   }
 
+  if (err && err.statusCode === 403) {
+    return res.status(403).json({
+      success: false,
+      message: err.message || 'Forbidden',
+    });
+  }
+
   if (err && DB_CONNECTION_ERROR_CODES.has(err.code)) {
     console.error(`Database error (${err.code})`);
     return res.status(500).json({
