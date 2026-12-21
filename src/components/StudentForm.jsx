@@ -166,7 +166,7 @@ export default function StudentForm({
               id="fullName"
               name="fullName"
               type="text"
-              placeholder="e.g. Arathana RK"
+              placeholder="e.g. Aarav Nair (fictional demo name)"
               value={formValues.fullName}
               onChange={handleChange}
               disabled={isSubmitting}
@@ -348,12 +348,16 @@ export default function StudentForm({
               id="address"
               name="address"
               rows={3}
-              placeholder="Enter residential address"
+              maxLength={500}
+              placeholder="Enter residential address (optional, fictional demo data)"
               value={formValues.address}
               onChange={handleChange}
               disabled={isSubmitting}
-              className="input-control textarea-control"
+              className={mergedErrors.address ? 'input-control textarea-control input-error' : 'input-control textarea-control'}
+              aria-invalid={Boolean(mergedErrors.address)}
+              aria-describedby={mergedErrors.address ? 'address-error' : undefined}
             />
+            <ErrorMessage id="address-error" message={mergedErrors.address} />
           </div>
         </div>
 

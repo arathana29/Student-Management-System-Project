@@ -25,6 +25,13 @@ function notFoundHandler(req, res) {
  */
 // eslint-disable-next-line no-unused-vars
 function errorHandler(err, req, res, next) {
+  if (err && err.type === 'entity.too.large') {
+    return res.status(413).json({
+      success: false,
+      message: 'Request payload is too large (16KB maximum)',
+    });
+  }
+
   if (err instanceof SyntaxError && err.status === 400 && 'body' in err) {
     return res.status(400).json({
       success: false,
@@ -75,7 +82,9 @@ function errorHandler(err, req, res, next) {
     });
   }
 
-  console.error('Unexpected server error:', err.message || 'Unknown error');
+  console.error(
+    `Unexpected server error (${err?.code || err?.statusCode || 'INTERNAL'})`
+  );
   return res.status(500).json({
     success: false,
     message: 'Internal server error',

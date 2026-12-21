@@ -139,6 +139,10 @@ function validateStudentPayload(body) {
     addError('gender', `gender must be one of: ${ALLOWED_GENDERS.join(', ')}`);
   }
 
+  if (address && address.length > 500) {
+    addError('address', 'address must not exceed 500 characters');
+  }
+
   if (errors.length > 0) {
     return { isValid: false, errors, fieldErrors };
   }

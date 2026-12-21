@@ -1,5 +1,6 @@
 const RAW_API_BASE = import.meta.env?.VITE_API_BASE_URL ?? '';
 export const API_BASE_URL = RAW_API_BASE.trim().replace(/\/+$/, '');
+const IS_PROD_BUILD = Boolean(import.meta.env?.PROD);
 
 const BACKEND_FIELD_TO_FRONTEND = {
   student_id: 'studentId',
@@ -100,6 +101,14 @@ function buildUrl(path, queryParams = null) {
 
 async function requestJson(path, options = {}) {
   const { query, ...fetchOptions } = options;
+
+  if (IS_PROD_BUILD && !API_BASE_URL) {
+    throw new ApiError(
+      'Backend API URL is not configured. Set VITE_API_BASE_URL in your Vercel frontend environment variables.',
+      { isNetworkError: true }
+    );
+  }
+
   const url = buildUrl(path, query);
 
   let response;

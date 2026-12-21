@@ -117,5 +117,9 @@ export function validateStudentForm(values) {
     errors.gender = 'Please select a valid gender option.';
   }
 
+  if (values.address && values.address.trim().length > 500) {
+    errors.address = 'Address must not exceed 500 characters.';
+  }
+
   return errors;
 }

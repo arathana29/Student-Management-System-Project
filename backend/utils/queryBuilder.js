@@ -51,7 +51,8 @@ function buildStudentListQuery(query = {}) {
   const conditions = [];
   const params = [];
 
-  const search = typeof query.search === 'string' ? query.search.trim() : '';
+  const search =
+    typeof query.search === 'string' ? query.search.trim().slice(0, 100) : '';
   if (search) {
     const pattern = `%${escapeLikePattern(search)}%`;
     params.push(pattern);

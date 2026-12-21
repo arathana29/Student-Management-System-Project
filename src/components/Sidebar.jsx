@@ -167,6 +167,10 @@ export default function Sidebar({
         </nav>
 
         <div className="sidebar-footer">
+          <div className="demo-notice-pill">
+            <strong>Public Demo Mode</strong>
+            <span>Fictional sample data only</span>
+          </div>
           <div className="db-status-card" aria-live="polite">
             <div className="db-status-row">
               <span
