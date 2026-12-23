@@ -47,13 +47,14 @@ test('Frontend validation: flags missing fields, bad studentId, bad phone, and f
     year: '2nd Year',
     dateOfBirth: '2099-12-01',
     gender: 'Female',
-    address: '',
+    address: 'A'.repeat(501),
   });
   assert.ok(invalidErrors.fullName);
   assert.ok(invalidErrors.studentId);
   assert.ok(invalidErrors.email);
   assert.ok(invalidErrors.phone);
   assert.ok(invalidErrors.dateOfBirth);
+  assert.ok(invalidErrors.address);
 });
 
 test('Date utilities: formats YYYY-MM-DD and computes age cleanly', () => {

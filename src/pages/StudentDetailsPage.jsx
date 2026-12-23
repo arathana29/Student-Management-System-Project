@@ -65,7 +65,9 @@ export default function StudentDetailsPage({
         setErrorStatus(err?.status || 0);
       })
       .finally(() => {
-        setIsLoading(false);
+        if (!controller.signal.aborted) {
+          setIsLoading(false);
+        }
       });
     return () => controller.abort();
   }, [studentId, refreshKey]);

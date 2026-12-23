@@ -30,7 +30,9 @@ export default function DashboardPage({ refreshKey }) {
         );
       })
       .finally(() => {
-        setIsLoading(false);
+        if (!signal?.aborted) {
+          setIsLoading(false);
+        }
       });
   }, []);
 
@@ -54,7 +56,9 @@ export default function DashboardPage({ refreshKey }) {
         );
       })
       .finally(() => {
-        setIsLoading(false);
+        if (!controller.signal.aborted) {
+          setIsLoading(false);
+        }
       });
     return () => controller.abort();
   }, [refreshKey]);

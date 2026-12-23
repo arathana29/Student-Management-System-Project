@@ -28,5 +28,11 @@ dist-ssr
 .env.*
 !.env.example
 
+# Vercel local CLI metadata
+.vercel
+backend/.vercel
+
 # Backend environment variables
 backend/.env
+backend/.env.*
+!backend/.env.example

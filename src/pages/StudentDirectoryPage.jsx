@@ -113,7 +113,9 @@ export default function StudentDirectoryPage({
         );
       })
       .finally(() => {
-        setIsLoading(false);
+        if (!controller.signal.aborted) {
+          setIsLoading(false);
+        }
       });
     return () => controller.abort();
   }, [buildQueryParams, page, refreshKey]);

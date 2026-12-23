@@ -1,7 +1,9 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { pool } = require('../config/db');
+const { pool, buildPoolConfig, resolveSslConfig } = require('../config/db');
 const app = require('../server');
+const { buildCorsOptions } = require('../server');
+const { createRateLimiter } = require('../middleware/rateLimiter');
 const {
   parsePositiveId,
   validateStudentPayload,
@@ -66,6 +68,124 @@ test('Validation: rejects invalid calendar dates, future DOB, invalid IDs, and r
   });
   assert.equal(feb30.isValid, false);
   assert.ok(feb30.fieldErrors.date_of_birth);
+
+  const longAddress = validateStudentPayload({
+    student_id: 'STU001',
+    full_name: 'Valid Name',
+    email: 'valid@example.com',
+    phone: '9876543210',
+    department: 'CSE',
+    year: '1st Year',
+    date_of_birth: '2005-02-10',
+    gender: 'Male',
+    address: 'A'.repeat(501),
+  });
+  assert.equal(longAddress.isValid, false);
+  assert.ok(longAddress.fieldErrors.address);
+});
+
+test('CORS, Neon pooling, and rate-limiter production safeguards', async (t) => {
+  const prevEnv = {
+    NODE_ENV: process.env.NODE_ENV,
+    VERCEL: process.env.VERCEL,
+    CORS_ORIGIN: process.env.CORS_ORIGIN,
+    DATABASE_URL: process.env.DATABASE_URL,
+    DB_SSL: process.env.DB_SSL,
+    DB_POOL_MAX: process.env.DB_POOL_MAX,
+  };
+
+  t.after(() => {
+    for (const [key, value] of Object.entries(prevEnv)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  });
+
+  // Production CORS denies wildcard and allows only explicit origins
+  process.env.NODE_ENV = 'production';
+  process.env.CORS_ORIGIN = 'https://student-portal.vercel.app/,http://localhost:5173';
+  const prodCors = buildCorsOptions();
+
+  await new Promise((resolve) => {
+    prodCors.origin('https://student-portal.vercel.app', (err, allowed) => {
+      assert.equal(err, null);
+      assert.equal(allowed, true);
+      resolve();
+    });
+  });
+
+  await new Promise((resolve) => {
+    prodCors.origin('https://evil.example.com', (err) => {
+      assert.ok(err);
+      assert.equal(err.statusCode, 403);
+      resolve();
+    });
+  });
+
+  process.env.CORS_ORIGIN = '*';
+  const wildcardProdCors = buildCorsOptions();
+  await new Promise((resolve) => {
+    wildcardProdCors.origin('https://anything.example.com', (err) => {
+      assert.ok(err);
+      assert.equal(err.statusCode, 403);
+      resolve();
+    });
+  });
+
+  // Neon DATABASE_URL + Vercel serverless pooling config
+  process.env.VERCEL = '1';
+  process.env.DATABASE_URL =
+    'postgresql://user:secret@ep-demo-pooler.us-east-2.aws.neon.tech/neondb?sslmode=require';
+  delete process.env.DB_SSL;
+  delete process.env.DB_POOL_MAX;
+
+  const neonConfig = buildPoolConfig();
+  assert.equal(neonConfig.connectionString, process.env.DATABASE_URL);
+  assert.equal(neonConfig.max, 2);
+  assert.equal(neonConfig.idleTimeoutMillis, 10000);
+  assert.deepEqual(resolveSslConfig(), { rejectUnauthorized: true });
+
+  // Rate limiter returns 429 when write threshold is exceeded
+  const limiter = createRateLimiter({
+    windowMs: 60000,
+    readMax: 10,
+    writeMax: 2,
+    skip: () => false,
+  });
+
+  const makeMockRes = () => {
+    const headers = {};
+    return {
+      statusCode: 200,
+      body: null,
+      setHeader(k, v) {
+        headers[k] = v;
+      },
+      getHeader(k) {
+        return headers[k];
+      },
+      status(code) {
+        this.statusCode = code;
+        return this;
+      },
+      json(payload) {
+        this.body = payload;
+        return this;
+      },
+    };
+  };
+
+  const mockReq = { method: 'POST', headers: { 'x-forwarded-for': '203.0.113.5' } };
+  let nextCalls = 0;
+  limiter(mockReq, makeMockRes(), () => { nextCalls += 1; });
+  limiter(mockReq, makeMockRes(), () => { nextCalls += 1; });
+  const thirdRes = makeMockRes();
+  limiter(mockReq, thirdRes, () => { nextCalls += 1; });
+
+  assert.equal(nextCalls, 2);
+  assert.equal(thirdRes.statusCode, 429);
+  assert.equal(thirdRes.body.success, false);
+  assert.ok(thirdRes.getHeader('Retry-After'));
 });
 
 test('parsePositiveId: accepts positive integers and rejects invalid values', () => {

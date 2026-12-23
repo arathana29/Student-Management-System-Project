@@ -203,8 +203,14 @@ Import `backend/postman/Student-Management-API.postman_collection.json` into Pos
 
 ---
 
-## Deployment Readiness
+## Deployment Readiness (Vercel + Neon PostgreSQL)
 
-1. **PostgreSQL Hosting**: Provision a managed PostgreSQL instance, run `backend/database/schema.sql`, and set `DATABASE_URL` (or `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`) plus `DB_SSL=true` if SSL is required.
-2. **Backend Hosting (Render / Railway / Fly.io)**: Deploy `backend/`, set `PORT` and `CORS_ORIGIN` (to your frontend's production origin), and run `npm start`.
-3. **Frontend Hosting (Vercel / Netlify / Cloudflare Pages)**: Build the root Vite app with `npm run build` (publish directory `dist/`), set `VITE_API_BASE_URL` to your deployed backend URL, and configure SPA fallback rewrites so direct visits to `/students/:id` serve `index.html`.
+This project is pre-configured for **free public deployment** using two Vercel projects from this repository (Frontend at `.` and Backend at `backend/`) and **Neon PostgreSQL**:
+
+- **Frontend (`vercel.json`)**: Vite production build (`dist/`) with SPA fallback rewrites and `VITE_API_BASE_URL` environment configuration.
+- **Backend (`backend/vercel.json`, `backend/api/index.js`)**: Express serverless adapter targeting Node.js `22.x`, strict production `CORS_ORIGIN` enforcement, `16KB` JSON payload cap, security headers, and lightweight per-instance rate limiting.
+- **Cloud Database (`backend/config/db.js`, `backend/database/init.js`, `backend/database/seed.sql`)**: Supports Neon pooled `DATABASE_URL`, TLS/SSL, serverless pool sizing (`max: 2` on Vercel), and repeatable fictional demo seeding (`npm run db:init` / `npm run db:seed`).
+
+See the complete step-by-step guide in [docs/VERCEL-DEPLOYMENT.md](./docs/VERCEL-DEPLOYMENT.md).
+
+> **Public Demo Notice:** This deployment setup does not include user authentication. Use fictional sample data only in public demos.

@@ -39,7 +39,9 @@ export default function StudentFormPage({
         setLoadErrorStatus(err?.status || 0);
       })
       .finally(() => {
-        setIsLoadingStudent(false);
+        if (!controller.signal.aborted) {
+          setIsLoadingStudent(false);
+        }
       });
     return () => controller.abort();
   }, [isEditing, studentId]);
